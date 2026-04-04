@@ -1,0 +1,12 @@
+{
+  "buildCommand": "pnpm install --frozen-lockfile && pnpm build",
+  "outputDirectory": "dist/public",
+  "rewrites": [
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ],
+  "functions": {
+    "api/trpc/[trpc].ts": {
+      "maxDuration": 60
+    }
+  }
+}

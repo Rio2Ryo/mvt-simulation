@@ -1,190 +1,141 @@
-import React, { useState } from "react";
-import { Package, Fish, Wheat, ChevronDown, ChevronRight } from "lucide-react";
-import { PRODUCT_CARBON_FACTOR, PRODUCT_PROTEIN_VALUE, CARBON_CREDIT_RATIO, PROTEIN_CREDIT_RATIO } from "../lib/simulation";
+/**
+ * Formula Reference Panel — v6 Product-Based
+ * Shows the mathematical models behind the simulation
+ */
+import { useSimulation } from "@/contexts/SimulationContext";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { ChevronDown } from "lucide-react";
+import { useState } from "react";
+import {
+  INITIAL_PRICE, INITIAL_LIQUIDITY, TOTAL_SUPPLY,
+  CARBON_CREDIT_RATIO, PROTEIN_CREDIT_RATIO,
+  PRODUCT_CARBON_FACTOR, PRODUCT_PROTEIN_VALUE,
+  getMazavegeFeedAllocPct,
+  formatNumber,
+} from "@/lib/simulation";
 
-interface SectionProps {
-  title: string;
-  children: React.ReactNode;
-  defaultOpen?: boolean;
-}
+export default function FormulaPanel() {
+  const { params } = useSimulation();
+  const [open, setOpen] = useState(false);
 
-function Section({ title, children, defaultOpen = false }: SectionProps) {
-  const [open, setOpen] = useState(defaultOpen);
+  const feedAllocPct = getMazavegeFeedAllocPct(params);
+  const monthlyProd = params.initialSefUnits * params.sefProductionKg;
+
+  // 製品別生産量
+  const mazavegeProd = monthlyProd * (params.mazavegeAllocPct / 100);
+  const fishProd = monthlyProd * (params.mazavegeFishAllocPct / 100);
+  const feedProd = monthlyProd * (feedAllocPct / 100);
+
+  // 製品別消費量
+  const mazavegeConsumed = mazavegeProd * (params.mazavegeConsumptionPct / 100);
+  const fishConsumed = fishProd * (params.mazavegeFishConsumptionPct / 100);
+  const feedConsumed = feedProd * (params.mazavegeFeedConsumptionPct / 100);
+
   return (
-    <div className="border border-gray-700 rounded mb-2">
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-3 py-2 text-sm font-semibold text-gray-200 bg-gray-800 hover:bg-gray-750 rounded"
-      >
-        <span>{title}</span>
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-      </button>
-      {open && <div className="px-3 py-3 text-xs text-gray-300 space-y-2 bg-gray-900 rounded-b">{children}</div>}
-    </div>
-  );
-}
-
-function Formula({ label, formula, note }: { label: string; formula: string; note?: string }) {
-  return (
-    <div className="mb-2">
-      <div className="text-gray-400 mb-0.5">{label}</div>
-      <div className="font-mono bg-gray-800 rounded px-2 py-1 text-green-300 text-xs leading-relaxed">{formula}</div>
-      {note && <div className="text-gray-500 mt-0.5 text-xs">{note}</div>}
-    </div>
-  );
-}
-
-export function FormulaPanel() {
-  return (
-    <div className="bg-gray-900 text-gray-100 p-4 rounded-lg overflow-y-auto h-full text-sm">
-      <h2 className="text-base font-bold text-white mb-4">数式・設計仕様</h2>
-
-      {/* 製品フロー */}
-      <Section title="製品フロー (v6)" defaultOpen>
-        <p className="text-gray-400 mb-2">SEFが生産した藻類バイオマスを3製品に配分し、消費→売上→クレジットへ変換します。</p>
-        <Formula
-          label="製品生産量"
-          formula={`mazavegeProduced    = monthlyProduction × mazavegeAllocPct%
-mazavegeFishProduced = monthlyProduction × mazavegeFishAllocPct%
-mazavegeFeedProduced = monthlyProduction × (100 - mazavege% - fish%)%`}
-        />
-        <Formula
-          label="製品消費量"
-          formula={`mazavegeConsumed    = mazavegeProduced    × mazavegeConsumptionPct%
-mazavegeFishConsumed = mazavegeFishProduced × fishConsumptionPct%
-mazavegeFeedConsumed = mazavegeFeedProduced × feedConsumptionPct%`}
-        />
-        <Formula
-          label="製品別売上"
-          formula={`mazavegeRevenue    = mazavegeConsumed    × mazavegeUnitPrice
-mazavegeFishRevenue = mazavegeFishConsumed × fishUnitPrice
-mazavegeFeedRevenue = mazavegeFeedConsumed × feedUnitPrice
-totalRevenue        = (mazavege + fish + feed) × growthMultiplier`}
-        />
-        <div className="mt-2 p-2 bg-gray-800 rounded text-xs text-gray-400">
-          <div className="font-semibold text-gray-300 mb-1">製品別係数</div>
-          <div className="grid grid-cols-3 gap-1">
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1 mb-1"><Package size={10} /><span>マザベジ</span></div>
-              <div className="text-green-300">カーボン ×{PRODUCT_CARBON_FACTOR.mazavege}</div>
-              <div className="text-amber-300">プロテイン ×{PRODUCT_PROTEIN_VALUE.mazavege}</div>
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger className="w-full rounded-lg border border-border/50 bg-card/30 p-3 flex items-center justify-between hover:bg-card/50 transition-colors">
+        <span className="text-xs font-semibold text-foreground">数式リファレンス（v6 製品ベース）</span>
+        <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="border border-t-0 border-border/50 rounded-b-lg bg-card/20 p-4 space-y-4">
+          {/* Fixed Values */}
+          <div className="space-y-1.5">
+            <h4 className="text-[11px] font-semibold text-primary uppercase tracking-wider flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full bg-primary" />
+              固定値
+            </h4>
+            <div className="font-mono text-[11px] text-muted-foreground bg-background/50 rounded p-2 space-y-1">
+              <p>初期価格 = <span className="text-primary">${INITIAL_PRICE}</span></p>
+              <p>初期流動性 = <span className="text-primary">{formatNumber(INITIAL_LIQUIDITY)}枚</span></p>
+              <p>総発行枚数 = <span className="text-primary">{formatNumber(TOTAL_SUPPLY)}枚</span></p>
+              <p>クレジット配分 = カーボン <span className="text-emerald-400">{CARBON_CREDIT_RATIO}</span> / プロテイン <span className="text-pink-400">{PROTEIN_CREDIT_RATIO}</span></p>
             </div>
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1 mb-1"><Fish size={10} /><span>フィッシュ</span></div>
-              <div className="text-green-300">カーボン ×{PRODUCT_CARBON_FACTOR.mazavegeFish}</div>
-              <div className="text-amber-300">プロテイン ×{PRODUCT_PROTEIN_VALUE.mazavegeFish}</div>
+          </div>
+
+          {/* Product Flow */}
+          <div className="space-y-1.5">
+            <h4 className="text-[11px] font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              製品フロー（SEF → 製品 → 消費 → クレジット）
+            </h4>
+            <div className="font-mono text-[11px] text-muted-foreground bg-background/50 rounded p-2 space-y-1">
+              <p>月間総生産量 = SEF台数 × 1基あたり生産量</p>
+              <p className="text-primary">{params.initialSefUnits} × {formatNumber(params.sefProductionKg)}kg = {formatNumber(monthlyProd)}kg/月</p>
+              <p className="mt-1">┣ マザベジ: {params.mazavegeAllocPct}% → {formatNumber(mazavegeProd)}kg → 消費{params.mazavegeConsumptionPct}% → <span className="text-emerald-400">{formatNumber(mazavegeConsumed)}kg</span></p>
+              <p>┣ フィッシュ: {params.mazavegeFishAllocPct}% → {formatNumber(fishProd)}kg → 消費{params.mazavegeFishConsumptionPct}% → <span className="text-blue-400">{formatNumber(fishConsumed)}kg</span></p>
+              <p>┗ 餌: {feedAllocPct}% → {formatNumber(feedProd)}kg → 消費{params.mazavegeFeedConsumptionPct}% → <span className="text-amber-400">{formatNumber(feedConsumed)}kg</span></p>
             </div>
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1 mb-1"><Wheat size={10} /><span>餌</span></div>
-              <div className="text-green-300">カーボン ×{PRODUCT_CARBON_FACTOR.mazavegeFeed}</div>
-              <div className="text-amber-300">プロテイン ×{PRODUCT_PROTEIN_VALUE.mazavegeFeed}</div>
+          </div>
+
+          {/* Carbon Credit */}
+          <div className="space-y-1.5">
+            <h4 className="text-[11px] font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              カーボンクレジット バーン
+            </h4>
+            <div className="font-mono text-[11px] text-muted-foreground bg-background/50 rounded p-2 space-y-1">
+              <p>カーボンCr(t) = 消費kg × CO₂吸収率 × 製品係数 / 1000</p>
+              <p>┣ マザベジ: ×{PRODUCT_CARBON_FACTOR.mazavege}（直接消費）</p>
+              <p>┣ フィッシュ: ×{PRODUCT_CARBON_FACTOR.mazavegeFish}（飼料変換効率考慮）</p>
+              <p>┗ 餌: ×{PRODUCT_CARBON_FACTOR.mazavegeFeed}（間接消費割引）</p>
+              <p className="mt-1">カーボンバーン = Σ(Cr × CO₂市場価格) / (MVT価格 × {CARBON_CREDIT_RATIO})</p>
+            </div>
+          </div>
+
+          {/* Protein Credit */}
+          <div className="space-y-1.5">
+            <h4 className="text-[11px] font-semibold text-pink-400 uppercase tracking-wider flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full bg-pink-400" />
+              プロテインクレジット バーン
+            </h4>
+            <div className="font-mono text-[11px] text-muted-foreground bg-background/50 rounded p-2 space-y-1">
+              <p>プロテインCr($) = 消費kg × タンパク質含有率 × 製品別単価</p>
+              <p>┣ マザベジ: ${PRODUCT_PROTEIN_VALUE.mazavege}/kg protein（高付加価値食品）</p>
+              <p>┣ フィッシュ: ${PRODUCT_PROTEIN_VALUE.mazavegeFish}/kg protein（魚由来）</p>
+              <p>┗ 餌: ${PRODUCT_PROTEIN_VALUE.mazavegeFeed}/kg protein（飼料）</p>
+              <p className="mt-1">プロテインバーン = Σ(Cr) / (MVT価格 × {PROTEIN_CREDIT_RATIO})</p>
+            </div>
+          </div>
+
+          {/* SEF Credit */}
+          <div className="space-y-1.5">
+            <h4 className="text-[11px] font-semibold text-cyan-400 uppercase tracking-wider flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
+              SEFクレジット バーン
+            </h4>
+            <div className="font-mono text-[11px] text-muted-foreground bg-background/50 rounded p-2 space-y-1">
+              <p>SEFクレジット = 新規SEF台数 × SEF1基あたりの生産能力価値</p>
+              <p className="text-primary">月間{params.monthlySefBuild}台 × {formatNumber(params.sefProductionKg)}kg = 能力追加</p>
+            </div>
+          </div>
+
+          {/* Liquidity */}
+          <div className="space-y-1.5">
+            <h4 className="text-[11px] font-semibold text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+              流動性（自動算出）
+            </h4>
+            <div className="font-mono text-[11px] text-muted-foreground bg-background/50 rounded p-2 space-y-1">
+              <p>消費 = MVT決済額 / MVT価格</p>
+              <p>解放 R ≤ k × B（k = {params.releaseKFactor}）</p>
+              <p className="text-primary">バーン量Bの{(params.releaseKFactor * 100).toFixed(0)}%まで解放 → {((1 - params.releaseKFactor) * 100).toFixed(0)}%永久消滅</p>
+            </div>
+          </div>
+
+          {/* Price Model */}
+          <div className="space-y-1.5">
+            <h4 className="text-[11px] font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+              <div className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+              価格モデル
+            </h4>
+            <div className="font-mono text-[11px] text-muted-foreground bg-background/50 rounded p-2 space-y-1">
+              <p>理論価格 = 初期価格 × (初期流動量 / 現在流動量)^0.7</p>
+              <p className="text-primary">${INITIAL_PRICE} × ({formatNumber(INITIAL_LIQUIDITY)} / 流動トークン)^0.7</p>
             </div>
           </div>
         </div>
-      </Section>
-
-      {/* カーボンクレジット */}
-      <Section title="カーボンクレジット (製品別)" defaultOpen>
-        <p className="text-gray-400 mb-2">製品ごとに異なるカーボン係数を適用し、CO₂固定量からMVTをバーンします。</p>
-        <Formula
-          label="製品別カーボンクレジット (トン)"
-          formula={`mazavegeCarbonTons    = (mazavegeConsumed    × co2Rate × ${PRODUCT_CARBON_FACTOR.mazavege}) / 1000
-mazavegeFishCarbonTons = (mazavegeFishConsumed × co2Rate × ${PRODUCT_CARBON_FACTOR.mazavegeFish}) / 1000
-mazavegeFeedCarbonTons = (mazavegeFeedConsumed × co2Rate × ${PRODUCT_CARBON_FACTOR.mazavegeFeed}) / 1000`}
-          note="co2Rate = co2AbsorptionRate (デフォルト 1.83 kg/kg)"
-        />
-        <Formula
-          label="カーボンバーン"
-          formula={`totalCarbonValue = (mazavegeTons + fishTons + feedTons) × co2MarketPrice
-carbonBurn       = floor(totalCarbonValue / (currentPrice × ${CARBON_CREDIT_RATIO}))`}
-          note={`カーボンクレジット比率: ${CARBON_CREDIT_RATIO} — 売上の${CARBON_CREDIT_RATIO * 100}%相当をバーン`}
-        />
-      </Section>
-
-      {/* プロテインクレジット */}
-      <Section title="プロテインクレジット (製品別)" defaultOpen>
-        <p className="text-gray-400 mb-2">製品ごとに異なるプロテイン価値係数を適用します。マザベジは最高品質、餌は低品質。</p>
-        <Formula
-          label="製品別プロテインクレジット価値"
-          formula={`mazavegeProteinValue    = mazavegeConsumed    × proteinRatio × ${PRODUCT_PROTEIN_VALUE.mazavege}
-mazavegeFishProteinValue = mazavegeFishConsumed × proteinRatio × ${PRODUCT_PROTEIN_VALUE.mazavegeFish}
-mazavegeFeedProteinValue = mazavegeFeedConsumed × proteinRatio × ${PRODUCT_PROTEIN_VALUE.mazavegeFeed}`}
-          note="proteinRatio = proteinContentPct% (デフォルト 60%)"
-        />
-        <Formula
-          label="プロテインバーン"
-          formula={`totalProteinValue = mazavegeValue + fishValue + feedValue
-proteinBurn       = floor(totalProteinValue / (currentPrice × ${PROTEIN_CREDIT_RATIO}))`}
-          note={`プロテインクレジット比率: ${PROTEIN_CREDIT_RATIO} — 売上の${PROTEIN_CREDIT_RATIO * 100}%相当をバーン`}
-        />
-      </Section>
-
-      {/* SEFクレジット */}
-      <Section title="SEFクレジット">
-        <Formula
-          label="SEF設備クレジット"
-          formula={`newSef         = min(monthlySefBuild, MAX_SEF - currentSef)
-sefCreditValue = newSef × sefProductionKg × co2Rate / 1000 × co2Price × 0.1
-sefCreditBurn  = floor(sefCreditValue / currentPrice)`}
-          note="新設SEF1基あたり、月産能力×CO₂吸収×市場価格×10%をバーン"
-        />
-      </Section>
-
-      {/* MVT決済バーン */}
-      <Section title="MVT決済バーン">
-        <Formula
-          label="MVT決済バーン"
-          formula={`mvtRevenue     = monthlyRevenue × mvtPaymentRatio%
-mvtPaymentBurn = floor(mvtRevenue × 0.02 / currentPrice)`}
-          note="MVT決済額の2%をバーン。決済普及率が高いほどデフレ圧力が増す"
-        />
-      </Section>
-
-      {/* フレッシュカット */}
-      <Section title="フレッシュカット判定">
-        <Formula
-          label="スコア計算"
-          formula={`score  = min(30, (price/initial - 1) × 10)   // 価格上昇
-       + min(25, cumulativeBurnPct × 5)           // バーン進捗
-       + (activeSef / MAX_SEF) × 20               // SEF進捗
-       + min(15, (monthsSinceLastFC - 12) × 1.5) // 経過時間
-       + min(10, priceGrowthStreak × 2)           // 連続上昇`}
-        />
-        <Formula
-          label="発動条件"
-          formula={`score >= 70 && monthsSinceLastFC >= 6
-suggestedReleasePct = min(5%, 1% + (score - 70) × 0.1%)`}
-        />
-      </Section>
-
-      {/* リリース・価格 */}
-      <Section title="リリース・価格モデル">
-        <Formula
-          label="流動性リリース"
-          formula={`burnLinkedRelease = floor(totalBurn × releaseKFactor)
-demandRelease     = max(0, liquidityConsumed - liquidTokens × 0.01)
-liquidityReleased = min(burnLinkedRelease, max(demand, burnLinked × 0.5), totalLocked)`}
-          note="k=0.3なら70%が永久消滅。デフレが確実に進行"
-        />
-        <Formula
-          label="理論価格"
-          formula={`supplyRatio    = INITIAL_LIQUIDITY / liquidTokens
-theoreticalPrice = INITIAL_PRICE × supplyRatio^0.7`}
-          note="流動トークンが減るほど価格が上昇する非線形モデル"
-        />
-      </Section>
-
-      {/* 定数一覧 */}
-      <Section title="定数一覧">
-        <div className="grid grid-cols-2 gap-1 font-mono text-xs">
-          <div className="text-gray-400">TOTAL_SUPPLY</div><div className="text-blue-300">10,000,000,000</div>
-          <div className="text-gray-400">INITIAL_PRICE</div><div className="text-blue-300">$1.00</div>
-          <div className="text-gray-400">INITIAL_LIQUIDITY</div><div className="text-blue-300">5,000,000</div>
-          <div className="text-gray-400">MAX_SEF_UNITS</div><div className="text-blue-300">30,000</div>
-          <div className="text-gray-400">CARBON_CREDIT_RATIO</div><div className="text-green-300">{CARBON_CREDIT_RATIO}</div>
-          <div className="text-gray-400">PROTEIN_CREDIT_RATIO</div><div className="text-amber-300">{PROTEIN_CREDIT_RATIO}</div>
-        </div>
-      </Section>
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
